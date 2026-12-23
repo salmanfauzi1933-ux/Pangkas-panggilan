@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pangkas — Cukur Online</title>
+<meta name="claude:search" content="Halaman booking cukur rambut atau barbershop online dalam bahasa Indonesia. Pengunjung memilih pangkas rambut, layanan, tempat dan jadwal, lalu membayar lewat QRIS. Kapster bisa mendaftar dengan titik Google Maps dan gambar QRIS. Bergaya tiang cukur merah, putih dan biru.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3f2;--card:#fff;--ink:#14302e;--muted:#526a68;--line:#c5d5d2;--red:#c22f2f;--blue:#1f4e9c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f2220;--card:#17302d;--ink:#e8f1ef;--muted:#9db6b2;--line:#2f4d49;--red:#e0605a;--blue:#7ba4ea}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f2220;--card:#17302d;--ink:#e8f1ef;--muted:#9db6b2;--line:#2f4d49;--red:#e0605a;--blue:#7ba4ea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+.pole{height:18px;background:repeating-linear-gradient(135deg,var(--red) 0 18px,var(--card) 18px 36px,var(--blue) 36px 54px,var(--card) 54px 72px)}
+main{max-width:640px;margin:auto;padding:24px 18px 48px}
+h1{font-size:clamp(2.6rem,11vw,4.5rem);line-height:.95;margin:16px 0 12px;font-weight:800}
+h2{font-size:1.25rem;margin:32px 0 10px}
+p{color:var(--muted);margin:0}
+.opts{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.opts label{position:relative}
+.opts input{position:absolute;opacity:0}
+.opts span{display:block;height:100%;padding:12px;background:var(--card);border:2px solid var(--line);border-radius:8px;cursor:pointer}
+.opts small{display:block;color:var(--muted)}
+.opts input:checked+span{border-color:var(--red);box-shadow:inset 6px 0 var(--red)}
+.opts input:focus-visible+span{outline:3px solid var(--blue)}
+.f{display:block;margin-top:12px;font-weight:600}
+.f input,.f textarea,.f select{display:block;width:100%;margin-top:4px;padding:11px;font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px}
+nav{display:flex;gap:8px;margin-top:20px}nav button{margin:0;padding:10px;font-size:1rem;background:var(--card);color:var(--ink);border:2px solid var(--line)}nav button[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 -4px var(--red)}
+[hidden]{display:none!important}a{color:var(--blue)}img{max-width:100%;display:block;margin:12px auto;background:#fff}.alt{background:var(--card);color:var(--ink);border:2px solid var(--line);margin-top:8px;padding:10px;font-size:1rem}
+button{width:100%;margin-top:24px;padding:15px;font:800 1.1rem "Bricolage Grotesque",system-ui,sans-serif;background:var(--blue);color:var(--bg);border:0;border-radius:8px;cursor:pointer}
+#hasil{margin-top:18px;padding:18px;background:var(--card);border:2px dashed var(--ink);border-radius:8px;white-space:pre-line}
+#kirim{display:inline-block;margin-top:10px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="pole"></div>
+<main>
+<h1>Cukur tanpa antre.</h1>
+<p>Pilih gaya, kapster, dan jam. Bisa datang ke barbershop atau kapster yang ke rumahmu.</p>
+<nav><button type="button" id="tPesan" aria-pressed="true">Pesan cukur</button><button type="button" id="tDaftar" aria-pressed="false">Daftar kapster</button></nav>
+<section id="pesan">
+<form id="f">
+<h2>Pangkas rambut</h2>
+<p id="kosong">Memuat daftar pangkas…</p>
+<label class="f">Pilih pangkas<select id="toko" required></select></label>
+<p><a id="peta" target="_blank" rel="noopener" hidden>Lihat lokasi di Google Maps</a></p>
+<h2>Layanan</h2><div class="opts" id="layanan"></div>
+<h2>Tempat</h2><div class="opts" id="tempat"></div>
+<label class="f" id="alamatBox" hidden>Alamat atau tautan Google Maps rumah<textarea id="alamat" rows="2"></textarea></label>
+<h2>Jadwal dan kontak</h2>
+<label class="f">Tanggal<input type="date" id="tgl" required></label>
+<label class="f">Jam<select id="jam" required></select></label>
+<label class="f">Nama<input id="nama" required autocomplete="name"></label>
+<label class="f">Nomor WhatsApp<input id="wa" type="tel" required pattern="[0-9+ \-]{9,16}"></label>
+<button id="btnPesan">Buat pesanan</button>
+</form>
+<div id="hasil" role="status" hidden><div id="teks"></div><img id="qr" alt="QRIS pangkas"><a id="kirim" target="_blank" rel="noopener">Kirim pesanan dan bukti bayar lewat WhatsApp</a></div>
+</section>
+<section id="daftar" hidden>
+<form id="d">
+<h2>Daftarkan pangkas rambutmu</h2>
+<button type="button" class="alt" id="masuk">Masuk dengan Google</button>
+<p id="akun"></p>
+<label class="f">Nama pangkas<input id="dNama" required></label>
+<label class="f">Nama kapster<input id="dKapster" required></label>
+<label class="f">Nomor WhatsApp<input id="dWa" type="tel" required pattern="[0-9+ \-]{9,16}"></label>
+<label class="f">Titik lokasi (tautan Google Maps atau koordinat)<input id="dLok" required placeholder="-7.3274, 108.2207"></label>
+<button type="button" class="alt" id="gps">Pakai lokasi saya sekarang</button>
+<label class="f">Gambar QRIS<input type="file" id="dQr" accept="image/*" required></label>
+<button>Daftarkan</button>
+</form>
+<p id="pesanD" role="status"></p>
+</section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/12.0.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore-compat.js"></script>
+<script>
+// Konfigurasi proyek Firebase
+firebase.initializeApp({
+ apiKey:"AIzaSyCYVMNW_T1JcYgGcItQnf7hwePmjHbBlPw",
+ authDomain:"pangkas-f84bd.firebaseapp.com",
+ projectId:"pangkas-f84bd",
+ appId:"1:617061967862:web:b66f51012043253dddc9d7"
+});
+const auth=firebase.auth(),db=firebase.firestore();
+const $=id=>document.getElementById(id);
+const rp=n=>'Rp'+n.toLocaleString('id-ID');
+const data={layanan:[['Potong rambut',25000],['Potong jenggot',10000],['Paket komplit',30000]],tempat:[['Di pangkas'],['Ke rumah']]};
+for(const k in data)$(k).innerHTML=data[k].map((d,i)=>`<label><input type="radio" name="${k}" value="${i}" ${i?'':'checked'}><span><b>${d[0]}</b>${d[1]?`<small>${rp(d[1])}</small>`:''}</span></label>`).join('');
+let toko=[];
+function nomor(w){
+ let b=String(w||'').replace(/\D/g,'');
+ if(b.startsWith('620'))b='62'+b.slice(3);
+ else if(b.startsWith('0'))b='62'+b.slice(1);
+ else if(b&&!b.startsWith('62'))b='62'+b;
+ return b;
+}
+function linkPeta(v){
+ v=v.trim();
+ const c=v.match(/^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/);
+ if(c)return 'https://www.google.com/maps?q='+c[1]+','+c[3];
+ return /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.|maps\.)?google\.(com|co\.id)\/?(maps)?)[\/?]/.test(v)?v:'';
+}
+function isiToko(){
+ const lama=$('toko').value;
+ $('toko').replaceChildren(...toko.map(t=>new Option(t.nama+' ('+t.kapster+')',t.id)));
+ if(toko.some(t=>t.id===lama))$('toko').value=lama;
+ $('kosong').hidden=toko.length>0;lihatPeta();
+}
+function lihatPeta(){const t=toko.find(t=>t.id===$('toko').value);$('peta').hidden=!t;if(t)$('peta').href=linkPeta(t.lok)||'#'}
+function tab(d){$('daftar').hidden=!d;$('pesan').hidden=d;$('tDaftar').setAttribute('aria-pressed',d);$('tPesan').setAttribute('aria-pressed',!d)}
+$('tPesan').onclick=()=>tab(false);$('tDaftar').onclick=()=>tab(true);
+$('gps').onclick=()=>{
+ const gagal=()=>$('pesanD').textContent='Lokasi tidak bisa diambil. Tempel tautan atau koordinat dari Google Maps.';
+ if(!navigator.geolocation)return gagal();
+ navigator.geolocation.getCurrentPosition(p=>$('dLok').value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6),gagal,{enableHighAccuracy:true,timeout:10000});
+};
+$('d').onsubmit=async e=>{
+ e.preventDefault();
+ const user=auth.currentUser;
+ if(!user){$('pesanD').textContent='Masuk dengan Google dulu.';return}
+ const lok=linkPeta($('dLok').value);
+ if(!lok){$('pesanD').textContent='Isi titik lokasi dengan tautan Google Maps atau koordinat.';return}
+ let qr;
+ try{
+  const g=await createImageBitmap($('dQr').files[0]);
+  const c=document.createElement('canvas'),k=Math.min(1,700/Math.max(g.width,g.height));
+  c.width=g.width*k;c.height=g.height*k;c.getContext('2d').drawImage(g,0,0,c.width,c.height);
+  qr=c.toDataURL('image/png');
+ }catch(x){$('pesanD').textContent='Gambar QRIS tidak bisa dibaca. Pilih file JPG atau PNG.';return}
+ if(qr.length>900000){$('pesanD').textContent='Gambar QRIS terlalu besar. Potong bagian kodenya saja.';return}
+ try{
+  await db.collection('toko').doc(user.uid).set({nama:$('dNama').value,kapster:$('dKapster').value,wa:$('dWa').value,lok,qr});
+  $('pesanD').textContent='Data pangkas tersimpan.';
+ }catch(x){$('pesanD').textContent='Gagal menyimpan: '+x.message}
+};
+$('masuk').onclick=()=>(auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())).catch(x=>$('pesanD').textContent='Gagal masuk: '+x.message);
+auth.onAuthStateChanged(u=>{
+ $('masuk').textContent=u?'Keluar':'Masuk dengan Google';
+ $('akun').textContent=u?'Masuk sebagai '+u.email+'. Satu akun untuk satu pangkas; mendaftar lagi akan memperbarui data.':'';
+});
+db.collection('toko').onSnapshot(q=>{
+ toko=q.docs.map(d=>({...d.data(),id:d.id}));
+ isiToko();
+ $('kosong').textContent='Belum ada pangkas rambut terdaftar.';
+},()=>{$('kosong').hidden=false;$('kosong').textContent='Daftar pangkas gagal dimuat. Periksa konfigurasi Firebase.'});
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date();
+$('tgl').min=$('tgl').value=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+function isiJam(){
+ const list=[];
+ for(let h=9;h<=20;h++)if(new Date($('tgl').value+'T'+pad(h)+':00')>new Date())list.push(pad(h)+':00');
+ $('jam').replaceChildren(...(list.length?list.map(j=>new Option(j,j)):[new Option('Jadwal habis, pilih tanggal lain','')]));
+}
+$('tgl').onchange=isiJam;isiJam();
+const pilih=k=>+document.querySelector(`[name=${k}]:checked`).value;
+$('f').onchange=()=>{const r=pilih('tempat')==1;$('alamatBox').hidden=!r;$('alamat').required=r;lihatPeta();$('hasil').hidden=true};
+$('f').onsubmit=async e=>{
+ e.preventDefault();
+ const t=toko.find(t=>t.id===$('toko').value);
+ if(!t){alert('Pilih pangkas rambut terlebih dahulu.');return}
+ if(!$('jam').value){alert('Pilih jam yang tersedia.');return}
+ const l=data.layanan[pilih('layanan')];
+ const keRumah=pilih('tempat')==1;
+ const tempatTeks=keRumah?'Ke rumah: '+$('alamat').value:'Di pangkas';
+ const s=`Pesanan di ${t.nama}\n${$('nama').value} (${$('wa').value})\n${l[0]} dengan ${t.kapster}\n${$('tgl').value}, pukul ${$('jam').value}\n${tempatTeks}\nTotal ${rp(l[1])}`;
+ const urlWa='https://wa.me/'+nomor(t.wa)+'?text='+encodeURIComponent(s);
+
+ const btn=$('btnPesan');
+ btn.disabled=true;
+ try{
+  await db.collection('pesanan').add({
+   tokoId:t.id,
+   namaPangkas:t.nama,
+   kapster:t.kapster,
+   waKapster:nomor(t.wa),
+   layanan:l[0],
+   harga:l[1],
+   tempat:keRumah?'rumah':'pangkas',
+   alamat:keRumah?$('alamat').value:'',
+   tanggal:$('tgl').value,
+   jam:$('jam').value,
+   namaPelanggan:$('nama').value,
+   waPelanggan:$('wa').value,
+   status:'baru',
+   dibuat:firebase.firestore.FieldValue.serverTimestamp()
+  });
+ }catch(err){
+  console.warn('Gagal simpan pesanan ke Firestore:',err);
+ }finally{
+  btn.disabled=false;
+ }
+
+ $('teks').textContent=s+'\n\nScan QRIS dan bayar sesuai total. Jika WhatsApp tidak terbuka otomatis, klik tautan di bawah.';
+ $('qr').src=t.qr||'';
+ $('qr').hidden=!t.qr;
+ $('kirim').href=urlWa;
+ $('hasil').hidden=false;
+ $('hasil').scrollIntoView({block:'nearest'});
+
+ // Coba buka WhatsApp otomatis (bisa diblokir beberapa browser HP)
+ const popup=window.open(urlWa,'_blank','noopener');
+ if(!popup){
+  setTimeout(()=>{window.location.href=urlWa;},400);
+ }
+};
+isiToko();
+</script>
+</body>
+</html>
