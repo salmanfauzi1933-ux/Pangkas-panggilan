@@ -30,6 +30,8 @@ nav{display:flex;gap:8px;margin-top:20px}nav button{margin:0;padding:10px;font-s
 [hidden]{display:none!important}a{color:var(--blue)}img{max-width:100%;display:block;margin:12px auto;background:#fff}.alt{background:var(--card);color:var(--ink);border:2px solid var(--line);margin-top:8px;padding:10px;font-size:1rem}
 button{width:100%;margin-top:24px;padding:15px;font:800 1.1rem "Bricolage Grotesque",system-ui,sans-serif;background:var(--blue);color:var(--bg);border:0;border-radius:8px;cursor:pointer}
 #hasil{margin-top:18px;padding:18px;background:var(--card);border:2px dashed var(--ink);border-radius:8px;white-space:pre-line}
+#kirim{display:inline-block;margin-top:10px;font-weight:700}
+#infoTerdekat{margin-top:8px;font-size:.92rem}
 </style>
 </head>
 <body>
@@ -42,6 +44,9 @@ button{width:100%;margin-top:24px;padding:15px;font:800 1.1rem "Bricolage Grotes
 <form id="f">
 <h2>Pangkas rambut</h2>
 <p id="kosong">Memuat daftar pangkas…</p>
+<button type="button" class="alt" id="btnTerdekat">Cari pangkas terdekat dari lokasi saya</button>
+<p id="infoTerdekat" role="status"></p>
+<label class="f">Cari nama pangkas atau kapster<input type="search" id="cariToko" placeholder="Ketik nama pangkas atau kapster…"></label>
 <label class="f">Pilih pangkas<select id="toko" required></select></label>
 <p><a id="peta" target="_blank" rel="noopener" hidden>Lihat lokasi di Google Maps</a></p>
 <h2>Layanan</h2><div class="opts" id="layanan"></div>
@@ -52,7 +57,7 @@ button{width:100%;margin-top:24px;padding:15px;font:800 1.1rem "Bricolage Grotes
 <label class="f">Jam<select id="jam" required></select></label>
 <label class="f">Nama<input id="nama" required autocomplete="name"></label>
 <label class="f">Nomor WhatsApp<input id="wa" type="tel" required pattern="[0-9+ \-]{9,16}"></label>
-<button>Buat pesanan</button>
+<button id="btnPesan">Buat pesanan</button>
 </form>
 <div id="hasil" role="status" hidden><div id="teks"></div><img id="qr" alt="QRIS pangkas"><a id="kirim" target="_blank" rel="noopener">Kirim pesanan dan bukti bayar lewat WhatsApp</a></div>
 </section>
@@ -76,7 +81,6 @@ button{width:100%;margin-top:24px;padding:15px;font:800 1.1rem "Bricolage Grotes
 <script src="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore-compat.js"></script>
 <script>
-// Konfigurasi proyek Firebase
 firebase.initializeApp({
  apiKey:"AIzaSyCYVMNW_T1JcYgGcItQnf7hwePmjHbBlPw",
  authDomain:"pangkas-f84bd.firebaseapp.com",
@@ -88,20 +92,93 @@ const $=id=>document.getElementById(id);
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
 const data={layanan:[['Potong rambut',25000],['Potong jenggot',10000],['Paket komplit',30000]],tempat:[['Di pangkas'],['Ke rumah']]};
 for(const k in data)$(k).innerHTML=data[k].map((d,i)=>`<label><input type="radio" name="${k}" value="${i}" ${i?'':'checked'}><span><b>${d[0]}</b>${d[1]?`<small>${rp(d[1])}</small>`:''}</span></label>`).join('');
-let toko=[];
-const nomor=w=>w.replace(/\D/g,'').replace(/^0/,'62');
+let toko=[],lokasiUser=null;
+
+function nomor(w){
+ let b=String(w||'').replace(/\D/g,'');
+ if(b.startsWith('620'))b='62'+b.slice(3);
+ else if(b.startsWith('0'))b='62'+b.slice(1);
+ else if(b&&!b.startsWith('62'))b='62'+b;
+ return b;
+}
 function linkPeta(v){
- v=v.trim();
+ v=String(v||'').trim();
  const c=v.match(/^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/);
  if(c)return 'https://www.google.com/maps?q='+c[1]+','+c[3];
  return /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.|maps\.)?google\.(com|co\.id)\/?(maps)?)[\/?]/.test(v)?v:'';
 }
-function isiToko(){
- const lama=$('toko').value;
- $('toko').replaceChildren(...toko.map(t=>new Option(t.nama+' ('+t.kapster+')',t.id)));
- if(toko.some(t=>t.id===lama))$('toko').value=lama;
- $('kosong').hidden=toko.length>0;lihatPeta();
+function ambilKoordinat(lok){
+ const m=String(lok||'').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+ return m?{lat:parseFloat(m[1]),lng:parseFloat(m[2])}:null;
 }
+function hitungJarakKm(a,b){
+ const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLng=(b.lng-a.lng)*Math.PI/180;
+ const x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;
+ return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+function formatJarak(km){
+ if(km==null||Number.isNaN(km))return '';
+ return km<1?` — ${Math.round(km*1000)} m`:` — ${km.toFixed(1).replace('.',',')} km`;
+}
+
+function isiToko(pilihTerdekat=false){
+ const lama=$('toko').value;
+ const kata=$('cariToko').value.trim().toLowerCase();
+
+ let daftar=toko.map(t=>{
+  const k=ambilKoordinat(t.lok);
+  const jarak=(lokasiUser&&k)?hitungJarakKm(lokasiUser,k):null;
+  return {...t,jarak};
+ });
+
+ if(lokasiUser){
+  daftar.sort((a,b)=>(a.jarak??999999)-(b.jarak??999999));
+ }
+ if(kata){
+  daftar=daftar.filter(t=>
+   String(t.nama||'').toLowerCase().includes(kata)||
+   String(t.kapster||'').toLowerCase().includes(kata)
+  );
+ }
+
+ if(!daftar.length&&toko.length){
+  $('toko').replaceChildren(new Option('Tidak ada pangkas yang cocok',''));
+ }else{
+  $('toko').replaceChildren(...daftar.map(t=>new Option(`${t.nama} (${t.kapster})${formatJarak(t.jarak)}`,t.id)));
+  if(pilihTerdekat&&daftar.length){
+   $('toko').value=daftar[0].id;
+  }else if(daftar.some(t=>t.id===lama)){
+   $('toko').value=lama;
+  }
+ }
+ $('kosong').hidden=toko.length>0;
+ lihatPeta();
+}
+
+$('cariToko').oninput=()=>isiToko(false);
+$('btnTerdekat').onclick=()=>{
+ if(!navigator.geolocation){
+  $('infoTerdekat').textContent='Browser tidak mendukung GPS.';
+  return;
+ }
+ $('infoTerdekat').textContent='Mencari lokasi kamu…';
+ navigator.geolocation.getCurrentPosition(p=>{
+  lokasiUser={lat:p.coords.latitude,lng:p.coords.longitude};
+  $('cariToko').value='';
+  isiToko(true);
+  const terpilih=toko.find(t=>t.id===$('toko').value);
+  if(terpilih){
+   const k=ambilKoordinat(terpilih.lok);
+   const j=k?formatJarak(hitungJarakKm(lokasiUser,k)):'';
+   $('infoTerdekat').textContent=`Diurutkan dari yang terdekat. Terpilih: ${terpilih.nama}${j}.`;
+  }else{
+   $('infoTerdekat').textContent='Lokasi ditemukan.';
+  }
+ },()=>{
+  $('infoTerdekat').textContent='Gagal mengambil lokasi. Pastikan izin GPS/lokasi browser diaktifkan.';
+ },{enableHighAccuracy:true,timeout:10000});
+};
+
 function lihatPeta(){const t=toko.find(t=>t.id===$('toko').value);$('peta').hidden=!t;if(t)$('peta').href=linkPeta(t.lok)||'#'}
 function tab(d){$('daftar').hidden=!d;$('pesan').hidden=d;$('tDaftar').setAttribute('aria-pressed',d);$('tPesan').setAttribute('aria-pressed',!d)}
 $('tPesan').onclick=()=>tab(false);$('tDaftar').onclick=()=>tab(true);
@@ -136,7 +213,7 @@ auth.onAuthStateChanged(u=>{
 });
 db.collection('toko').onSnapshot(q=>{
  toko=q.docs.map(d=>({...d.data(),id:d.id}));
- isiToko();
+ isiToko(false);
  $('kosong').textContent='Belum ada pangkas rambut terdaftar.';
 },()=>{$('kosong').hidden=false;$('kosong').textContent='Daftar pangkas gagal dimuat. Periksa konfigurasi Firebase.'});
 const pad=n=>String(n).padStart(2,'0');
@@ -150,16 +227,55 @@ function isiJam(){
 $('tgl').onchange=isiJam;isiJam();
 const pilih=k=>+document.querySelector(`[name=${k}]:checked`).value;
 $('f').onchange=()=>{const r=pilih('tempat')==1;$('alamatBox').hidden=!r;$('alamat').required=r;lihatPeta();$('hasil').hidden=true};
-$('f').onsubmit=e=>{
+$('f').onsubmit=async e=>{
  e.preventDefault();
- const t=toko.find(t=>t.id===$('toko').value),l=data.layanan[pilih('layanan')];
- const s=`Pesanan di ${t.nama}\n${$('nama').value} (${$('wa').value})\n${l[0]} dengan ${t.kapster}\n${$('tgl').value}, pukul ${$('jam').value}\n${pilih('tempat')?'Ke rumah: '+$('alamat').value:'Di pangkas'}\nTotal ${rp(l[1])}`;
- $('teks').textContent=s+'\n\nScan QRIS dan bayar sesuai total.';
- $('qr').src=t.qr;
- $('kirim').href='https://wa.me/'+nomor(t.wa)+'?text='+encodeURIComponent(s);
- $('hasil').hidden=false;$('hasil').scrollIntoView({block:'nearest'});
+ const t=toko.find(t=>t.id===$('toko').value);
+ if(!t){alert('Pilih pangkas rambut terlebih dahulu.');return}
+ if(!$('jam').value){alert('Pilih jam yang tersedia.');return}
+ const l=data.layanan[pilih('layanan')];
+ const keRumah=pilih('tempat')==1;
+ const tempatTeks=keRumah?'Ke rumah: '+$('alamat').value:'Di pangkas';
+ const s=`Pesanan di ${t.nama}\n${$('nama').value} (${$('wa').value})\n${l[0]} dengan ${t.kapster}\n${$('tgl').value}, pukul ${$('jam').value}\n${tempatTeks}\nTotal ${rp(l[1])}`;
+ const urlWa='https://wa.me/'+nomor(t.wa)+'?text='+encodeURIComponent(s);
+
+ const btn=$('btnPesan');
+ btn.disabled=true;
+ try{
+  await db.collection('pesanan').add({
+   tokoId:t.id,
+   namaPangkas:t.nama,
+   kapster:t.kapster,
+   waKapster:nomor(t.wa),
+   layanan:l[0],
+   harga:l[1],
+   tempat:keRumah?'rumah':'pangkas',
+   alamat:keRumah?$('alamat').value:'',
+   tanggal:$('tgl').value,
+   jam:$('jam').value,
+   namaPelanggan:$('nama').value,
+   waPelanggan:$('wa').value,
+   status:'baru',
+   dibuat:firebase.firestore.FieldValue.serverTimestamp()
+  });
+ }catch(err){
+  console.warn('Gagal simpan pesanan ke Firestore:',err);
+ }finally{
+  btn.disabled=false;
+ }
+
+ $('teks').textContent=s+'\n\nScan QRIS dan bayar sesuai total. Jika WhatsApp tidak terbuka otomatis, klik tautan di bawah.';
+ $('qr').src=t.qr||'';
+ $('qr').hidden=!t.qr;
+ $('kirim').href=urlWa;
+ $('hasil').hidden=false;
+ $('hasil').scrollIntoView({block:'nearest'});
+
+ const popup=window.open(urlWa,'_blank','noopener');
+ if(!popup){
+  setTimeout(()=>{window.location.href=urlWa;},400);
+ }
 };
-isiToko();
+isiToko(false);
 </script>
 </body>
 </html>
